@@ -230,6 +230,21 @@
             }
         };
 
+        // Hearth: a font file has arrived (CFontFileLoader's onload). The
+        // list is otherwise checked every 50 ms, while a file from the
+        // service worker takes a few: a document's open waited up to a
+        // tick per font for nothing. Checked again on the next turn instead.
+        this.onFontFileLoaded = function()
+        {
+            if (-1 === this.check_loaded_timer_id)
+                return;
+            clearTimeout(this.check_loaded_timer_id);
+            let _t = this;
+            this.check_loaded_timer_id = setTimeout(function(){
+                _t.check_loaded_list();
+            }, 0);
+        };
+
         this.check_loaded_list = function()
         {
             this.check_loaded_timer_id = -1;

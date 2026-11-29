@@ -1720,7 +1720,11 @@
       'jwtOpen': this.jwtOpen,
       'jwtSession': this.jwtSession,
       'time': Math.round(performance.now()),
-      'supportAuthChangesAck': true
+      'supportAuthChangesAck': true,
+      // Hearth: the converted document may come gzipped with documentOpen
+      // (hearthBin, server's hearthBin.js) where this browser can
+      // decompress it; one round trip less before the document is drawn.
+      'hearthBin': typeof DecompressionStream === 'function' ? 'gzip' : undefined
     };
   };
   // Авторизация (ее нужно делать после выставления состояния редактора view-mode)

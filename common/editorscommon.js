@@ -843,7 +843,11 @@
 		return null !== res ? res :getEditorByOOXMLSignature (stream);
 	}
 
-	function openFileCommand(docId, binUrl, changesUrl, changesToken, Signature, callback)
+	// Hearth: opt_gzBin is Editor.bin itself, gzipped, when the server sent it
+	// with documentOpen (an ArrayBuffer; the server's hearthBin.js): it is
+	// decompressed here instead of fetched from binUrl. Should that fail, the
+	// file is fetched from binUrl as without it, and the failure is logged.
+	function openFileCommand(docId, binUrl, changesUrl, changesToken, Signature, callback, opt_gzBin)
 	{
 		var nError = Asc.c_oAscError.ID.No, oResult = new OpenFileResult(), bEndLoadFile = false, bEndLoadChanges = false;
 		var onEndOpen = function ()
@@ -859,7 +863,35 @@
 		var sFileUrl = binUrl;
 		sFileUrl = sFileUrl.replace(/\\/g, "/");
 
-		if (!window['IS_NATIVE_EDITOR'])
+		var onStream = function (stream)
+		{
+			if (stream) {
+				oResult.bSerFormat = checkStreamSignature(stream, Signature);
+				oResult.data = stream;
+			} else {
+				nError = Asc.c_oAscError.ID.Unknown;
+			}
+			bEndLoadFile = true;
+			onEndOpen();
+		};
+		if (!window['IS_NATIVE_EDITOR'] && opt_gzBin && typeof DecompressionStream === 'function')
+		{
+			new Response(new Blob([opt_gzBin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(function (buf) {
+				onStream(new Uint8Array(buf));
+			}, function (err) {
+				AscCommon.sendClientLog("error", "hearthBin: Editor.bin from the message not read: " + err, Asc.editor);
+				loadFileContent(sFileUrl, function (httpRequest) {
+					if (httpRequest) {
+						onStream(initStreamFromResponse(httpRequest));
+					} else {
+						nError = Asc.c_oAscError.ID.DownloadError;
+						bEndLoadFile = true;
+						onEndOpen();
+					}
+				}, "arraybuffer");
+			});
+		}
+		else if (!window['IS_NATIVE_EDITOR'])
 		{
 			loadFileContent(sFileUrl, function (httpRequest) {
 					//получаем url к папке с файлом

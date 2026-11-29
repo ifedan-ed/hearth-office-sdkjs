@@ -133,6 +133,9 @@
                 this.fontFile.callback();
             if (this.fontFile["externalCallback"])
                 this.fontFile["externalCallback"]();
+            // Hearth: the loader waiting for this file looks now, not at its next tick.
+            if (AscCommon.g_font_loader && AscCommon.g_font_loader.onFontFileLoaded)
+                AscCommon.g_font_loader.onFontFileLoaded();
         };
         xhr.onerror = function()
         {

@@ -1420,7 +1420,7 @@
 	{
 		this.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.Open);
 	};
-	baseEditorsApi.prototype._onOpenCommand                      = function(data)
+	baseEditorsApi.prototype._onOpenCommand                      = function(data, opt_gzBin)
 	{
 		var t = this;
 		let perfStart = performance.now();
@@ -1434,7 +1434,7 @@
 				return;
 			}
 			t.onEndLoadFile(result);
-		});
+		}, opt_gzBin);
 	};
 	baseEditorsApi.prototype.openFileCryptCallback               = function (stream)
 	{
@@ -2206,9 +2206,11 @@
 								}
 								if (t.isUseNativeViewer && !documentUrl)
 									documentUrl = urls['origin.pdf'] || urls['origin.xps'] || urls['origin.oxps'] || urls['origin.djvu'];
+								// Hearth: Editor.bin itself, when the server sent it with the message.
+								var inlineBin = documentUrl === urls['Editor.bin'] ? inputWrap["hearthBin"] : undefined;
 								if (null != documentUrl) {
 									if ('ok' === input["status"] || t.getViewMode()) {
-										t._onOpenCommand(documentUrl);
+										t._onOpenCommand(documentUrl, inlineBin);
 									} else if (t.canRefreshFile()) {
 										t.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.Open);
 										t.onRefreshFile();
