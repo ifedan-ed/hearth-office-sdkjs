@@ -1078,9 +1078,16 @@
 			});
 		},
 
-		// Paste driven by the native bridge: the native fetch is async and DOM
-		// paste handlers are not, so the data is fetched first and handed to
-		// _pasteFromData, the same chain the editor's own Paste command uses.
+		// Paste driven by the native bridge, mirroring _private_onpaste's
+		// format-priority chain (internal fragment -> html -> plain text) but
+		// against pre-fetched data instead of a live ClipboardEvent (the native
+		// fetch is async; DOM paste handlers are not, hence the separate
+		// function rather than threading a Promise through _private_onpaste).
+		// A pasted external image already arrives as a data-URL PNG (see
+		// QCefView::GetClipboardData), so it's wrapped as an <img> and handed
+		// to the same CommonIframe_PasteStart() path _private_onpaste already
+		// uses for raw clipboard image items, instead of duplicating that
+		// image-specific handling here.
 		NativePaste : function()
 		{
 			var t = this;
@@ -1088,62 +1095,48 @@
 				return;
 
 			this._nativeClipboardRead().then(function(data) {
-				t._pasteFromData(data);
+				if (!data)
+					return;
+
+				t.PasteFlag = true;
+				t.Api.incrementCounterLongAction();
+				t.pastedFrom = null;
+
+				var _internal = data["text/x-custom"];
+				if (_internal && _internal.indexOf("asc_internalData2;") === 0)
+				{
+					t.Api.asc_PasteData(AscCommon.c_oAscClipboardDataFormat.Internal, _internal.substr("asc_internalData2;".length), null, data["text/plain"]);
+					t.Paste_End();
+					return;
+				}
+
+				var _html = data["text/html"];
+				if (_html)
+				{
+					var nIndex = _html.indexOf("</html>");
+					if (-1 != nIndex)
+						_html = _html.substring(0, nIndex + "</html>".length);
+					t.CommonIframe_PasteStart(_html, data["text/plain"]);
+					return;
+				}
+
+				var _image = data["image/png"];
+				if (_image)
+				{
+					t.CommonIframe_PasteStart("<html><body><img src=\"data:image/png;base64," + _image + "\"/></body></html>");
+					return;
+				}
+
+				var _text = data["text/plain"];
+				if (_text)
+				{
+					t.Api.asc_PasteData(AscCommon.c_oAscClipboardDataFormat.Text, _text);
+					t.Paste_End();
+					return;
+				}
+
+				t.Paste_End();
 			});
-		},
-
-		// _pasteFromData pastes clipboard contents that were read ahead of
-		// time (by the native bridge, or by the async Clipboard API for the
-		// editor's own Paste command) rather than taken from a live
-		// ClipboardEvent. data maps MIME types to strings: "text/x-custom"
-		// (the editor's internal fragment), "text/html", "image/png" (base64,
-		// no data: prefix) and "text/plain"; any subset. It follows
-		// _private_onpaste's order: internal fragment, then HTML, then a
-		// picture, then plain text. A picture is wrapped as an <img> and goes
-		// the same CommonIframe_PasteStart() way as a pasted image file.
-		_pasteFromData : function(data)
-		{
-			if (!data || this.Api.isLongAction())
-				return;
-
-			this.PasteFlag = true;
-			this.Api.incrementCounterLongAction();
-			this.pastedFrom = null;
-
-			var _internal = data["text/x-custom"];
-			if (_internal && _internal.indexOf("asc_internalData2;") === 0)
-			{
-				this.Api.asc_PasteData(AscCommon.c_oAscClipboardDataFormat.Internal, _internal.substr("asc_internalData2;".length), null, data["text/plain"]);
-				this.Paste_End();
-				return;
-			}
-
-			var _html = data["text/html"];
-			if (_html)
-			{
-				var nIndex = _html.indexOf("</html>");
-				if (-1 != nIndex)
-					_html = _html.substring(0, nIndex + "</html>".length);
-				this.CommonIframe_PasteStart(_html, data["text/plain"]);
-				return;
-			}
-
-			var _image = data["image/png"];
-			if (_image)
-			{
-				this.CommonIframe_PasteStart("<html><body><img src=\"data:image/png;base64," + _image + "\"/></body></html>");
-				return;
-			}
-
-			var _text = data["text/plain"];
-			if (_text)
-			{
-				this.Api.asc_PasteData(AscCommon.c_oAscClipboardDataFormat.Text, _text);
-				this.Paste_End();
-				return;
-			}
-
-			this.Paste_End();
 		},
 
 		// Shared entry point for both paste event wiring paths below: use the
@@ -1507,11 +1500,13 @@
 		// the read, so closing the menu afterwards moves nothing. Chrome asks
 		// once for the clipboard-read permission instead.
 		//
-		// The answer arrives later, so this returns at once; the menu's or
-		// toolbar's "use the keyboard" dialog is asked for afterwards, by the
-		// asc_onPasteRefused event, only when the browser refused the read
-		// (the person dismissed its prompt, or it is blocked). An empty
-		// clipboard pastes nothing and asks for nothing.
+		// What the read gives is pasted by _private_onpaste, exactly as a
+		// Ctrl+V of the same clipboard. The answer arrives later, so this
+		// returns at once; the menu's or toolbar's "use the keyboard" dialog
+		// is asked for afterwards, by the asc_onPasteRefused event, only when
+		// the browser refused the read (the person dismissed its prompt, or
+		// it is blocked). An empty clipboard pastes nothing and asks for
+		// nothing.
 		Button_Paste_New : function()
 		{
 			var oThis = this;
@@ -1540,7 +1535,8 @@
 				})
 				.then(function(data) {
 					oThis.PasteReading = false;
-					oThis._pasteFromData(data);
+					if (data)
+						oThis._private_onpaste(oThis._pasteEvent(data));
 				}, function(e) {
 					oThis.PasteReading = false;
 					oThis._console_log("clipboard read refused: " + (e && e.name));
@@ -1548,14 +1544,13 @@
 				});
 		},
 
-		// _clipboardItemsData turns the ClipboardItems a read gave into the
-		// map _pasteFromData takes (null when there is nothing to paste). A
-		// picture is turned into base64 only when nothing else is there to
-		// paste, and is kept for the paste options either way, as a pasted
-		// file is. When the plain text is still what the editor itself last
-		// copied, that copy's internal fragment is used: the async Clipboard
-		// API cannot carry the editor's own format, which a Ctrl+V of the
-		// same copy would paste.
+		// _clipboardItemsData turns the ClipboardItems a read gave into what a
+		// keyboard paste's clipboardData would hold: the MIME types' text, the
+		// picture as a file (null when there is nothing to paste). When the
+		// plain text is still what the editor itself last copied, that copy's
+		// internal fragment is added as "text/x-custom": the async Clipboard
+		// API cannot carry the editor's own format, which Ctrl+V of the same
+		// copy pastes.
 		_clipboardItemsData : function(items)
 		{
 			var oThis = this;
@@ -1584,34 +1579,39 @@
 			}
 
 			return Promise.all(reads).then(function() {
-				var data = {};
+				var data = { text : {}, images : [] };
 				if (found["web text/x-custom"])
-					data["text/x-custom"] = found["web text/x-custom"];
+					data.text["text/x-custom"] = found["web text/x-custom"];
 				else if (oThis._isLastCopyText(found["text/plain"]))
-					data["text/x-custom"] = "asc_internalData2;" + oThis._lastCopyData(c_oAscClipboardDataFormat.Internal);
+					data.text["text/x-custom"] = "asc_internalData2;" + oThis._lastCopyData(c_oAscClipboardDataFormat.Internal);
 				if (found["text/html"])
-					data["text/html"] = found["text/html"];
+					data.text["text/html"] = found["text/html"];
 				if (found["text/plain"])
-					data["text/plain"] = found["text/plain"];
-
-				var image = found["image/png"];
-				AscCommon.g_specialPasteHelper.specialPasteData.images = image ? [new File([image], "image.png", { type : "image/png" })] : null;
-				if (!image || data["text/x-custom"] || data["text/html"] || data["text/plain"])
-					return (data["text/x-custom"] || data["text/html"] || data["text/plain"]) ? data : null;
-
-				return new Promise(function(resolve) {
-					var reader = new FileReader();
-					reader.onload = function() {
-						var url = reader.result;
-						data["image/png"] = url.substring(url.indexOf(",") + 1);
-						resolve(data);
-					};
-					reader.onerror = reader.onabort = function() {
-						resolve(null);
-					};
-					reader.readAsDataURL(image);
-				});
+					data.text["text/plain"] = found["text/plain"];
+				if (found["image/png"])
+					data.images.push(new File([found["image/png"]], "image.png", { type : "image/png" }));
+				return (Object.keys(data.text).length || data.images.length) ? data : null;
 			});
+		},
+
+		// _pasteEvent dresses data from _clipboardItemsData as the paste
+		// event Ctrl+V gives, so the menu's Paste goes through
+		// _private_onpaste itself: the same formats in the same order, the
+		// same pictures for the paste options, one undo step.
+		_pasteEvent : function(data)
+		{
+			var items = data.images.map(function(file) {
+				return { kind : "file", type : file.type, getAsFile : function() { return file; } };
+			});
+			return {
+				clipboardData : {
+					items : items,
+					getData : function(type) {
+						return data.text[type] || "";
+					}
+				},
+				preventDefault : function() {}
+			};
 		},
 
 		// _lastCopyData is one format of what the editor itself last copied
