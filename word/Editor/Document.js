@@ -23966,7 +23966,7 @@ CDocument.prototype.AddAddinField = function(data)
 		field.SelectFieldValue();
 		// Hearth (fork): formatted paragraphs when the data has them.
 		if (data.GetParagraphs())
-			this.private_AddAddinFieldResult(data.GetParagraphs(), textPr);
+			this.private_AddAddinFieldResult(field, data.GetParagraphs(), textPr);
 		else
 			this.AddText(innerText);
 	}
@@ -24049,9 +24049,16 @@ CDocument.prototype.UpdateAddinFieldsByData = function(arrData)
 			field.SelectFieldValue();
 			let textPr = logicDocument.GetDirectTextPr();
 			textPr = textPr ? textPr.Copy() : null;
-			logicDocument.Remove();
+			// An old result of several paragraphs is removed as typing over
+			// a selection removes it (bOnTextAdd): its first and last
+			// paragraphs are joined, so the end mark comes back to the
+			// paragraph the new result starts in instead of staying behind
+			// in a paragraph of its own.
+			field.StartCharsUpdate();
+			logicDocument.Remove(1, false, false, true);
+			field.FinishCharsUpdate();
 			if (paragraphs)
-				logicDocument.private_AddAddinFieldResult(paragraphs, textPr);
+				logicDocument.private_AddAddinFieldResult(field, paragraphs, textPr);
 			else
 				logicDocument.private_AddAddinFieldRun({"Text" : content}, textPr);
 		}
@@ -24071,11 +24078,21 @@ CDocument.prototype.UpdateAddinFieldsByData = function(arrData)
  * italic, underline, small capitals and vertical alignment. Paragraphs are
  * started with AddNewParagraph, as Enter would, which keeps the field's end
  * mark in the last one; pasting paragraphs into a result removed it.
+ *
+ * The field is marked as being updated (StartCharsUpdate) while it is
+ * written, as the engine's own field updates do: a paragraph break copies
+ * the runs after the cursor, and a copied field character takes the
+ * field's place only then. Without it, from the third paragraph on the
+ * field kept pointing at an end mark no longer in the document, the
+ * action's check found the field broken and removed its begin and
+ * separator, and the instruction showed as text.
+ * @param {AscWord.CComplexField} field
  * @param {Array} paragraphs
  * @param {?CTextPr} textPr
  */
-CDocument.prototype.private_AddAddinFieldResult = function(paragraphs, textPr)
+CDocument.prototype.private_AddAddinFieldResult = function(field, paragraphs, textPr)
 {
+	field.StartCharsUpdate();
 	for (let index = 0, count = paragraphs.length; index < count; ++index)
 	{
 		let item = paragraphs[index] || {};
@@ -24098,6 +24115,7 @@ CDocument.prototype.private_AddAddinFieldResult = function(paragraphs, textPr)
 			paragraph.Set_Ind(ind, false);
 		}
 	}
+	field.FinishCharsUpdate();
 };
 /**
  * Hearth (fork): one formatted run of an add-in field's result, at the

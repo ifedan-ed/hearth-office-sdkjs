@@ -107,6 +107,147 @@ $(function () {
 		
 	});
 
+	// Hearth (fork): a field's result given as formatted paragraphs (a
+	// bibliography of several entries, as the citations add-in writes it).
+	// The field must keep its begin, separate and end characters across the
+	// paragraphs, as Word and Zotero write it, through the first write, a
+	// refresh with more entries and one with fewer.
+	QUnit.test("Test an addin field whose result is several paragraphs", function (assert)
+	{
+		// One line per paragraph: field characters as {, | and }, the
+		// instruction in [ ], text as it stands, and the paragraph's
+		// indents (left and first line, in twips) after a #.
+		function Structure()
+		{
+			let lines = [];
+			for (let index = 0, count = logicDocument.GetElementsCount(); index < count; ++index)
+			{
+				let paragraph = logicDocument.GetElement(index);
+				let line = "";
+				let inInstruction = false;
+				paragraph.CheckRunContent(function(run)
+				{
+					for (let pos = 0; pos < run.Content.length; ++pos)
+					{
+						let item = run.Content[pos];
+						if (para_FieldChar === item.Type)
+						{
+							if (inInstruction)
+							{
+								line += "]";
+								inInstruction = false;
+							}
+							line += item.IsBegin() ? "{" : (item.IsSeparate() ? "|" : "}");
+						}
+						else if (para_InstrText === item.Type)
+						{
+							if (!inInstruction)
+								line += "[";
+							inInstruction = true;
+							line += String.fromCodePoint(item.GetCodePoint());
+						}
+						else if (para_Text === item.Type || para_Space === item.Type)
+						{
+							line += String.fromCodePoint(item.GetCodePoint());
+						}
+						else if (para_NewLine === item.Type)
+						{
+							line += "\\n";
+						}
+					}
+				});
+				let ind = paragraph.GetDirectParaPr().Ind;
+				if (ind && (undefined !== ind.Left || undefined !== ind.FirstLine))
+					line += "#" + Math.round((ind.Left || 0) * 1440 / 25.4) + "," + Math.round((ind.FirstLine || 0) * 1440 / 25.4);
+				lines.push(line);
+			}
+			return lines;
+		}
+		
+		function Entry(text, italic)
+		{
+			return {"Runs" : [{"Text" : text}, {"Text" : italic, "Italic" : true}], "IndLeft" : 720, "IndFirstLine" : -720};
+		}
+		
+		// The add-in field the cursor's document holds, checked whole: one
+		// field, valid, its begin and end characters in use (a begin
+		// character out of use is what shows the instruction as text).
+		function CheckOneField(message)
+		{
+			logicDocument.Recalculate();
+			let fields = logicDocument.GetAllAddinFields();
+			assert.strictEqual(fields.length, 1, message + ": one add-in field");
+			if (1 !== fields.length)
+				return null;
+			let field = fields[0];
+			assert.ok(field.IsValid(), message + ": the field is valid");
+			assert.ok(field.GetBeginChar().IsUse() && field.GetSeparateChar().IsUse() && field.GetEndChar().IsUse(), message + ": its begin, separate and end are in use");
+			assert.strictEqual(field.GetInstruction().GetValue(), instruction, message + ": the instruction");
+			return field;
+		}
+		
+		AscTest.ClearDocument();
+		let p = MoveToNewParagraph();
+		AscTest.EnterText("Text");
+		MoveToNewParagraph();
+		
+		// A Zotero bibliography's instruction is longer than one 255
+		// character run.
+		let instruction = "ZOTERO_BIBL " + JSON.stringify({"uncited" : [], "omitted" : [], "custom" : [], "note" : "x".repeat(300)}) + " CSL_BIBLIOGRAPHY";
+		PluginsApi.pluginMethod_AddAddinField({"Value" : instruction, "Content" : " ", "Paragraphs" : [{"Runs" : [{"Text" : " "}]}]});
+		let field = CheckOneField("Insert");
+		let fieldId = field ? field.GetFieldId() : "";
+		let instr = "[ ADDIN " + instruction + " ]";
+		assert.deepEqual(Structure(), ["Text", "{" + instr + "| }"], "Insert: the field in a paragraph of its own");
+		
+		// Three entries or more written over the placeholder in one step:
+		// the field's end mark moves on at every paragraph break (the
+		// engine lost the field's start from the third paragraph on).
+		PluginsApi.pluginMethod_UpdateAddinFields([{"FieldId" : fieldId, "Value" : instruction, "Paragraphs" : [Entry("1. Ada A. ", "Journal One"), Entry("2. Bob B. ", "Journal Two"), Entry("3. Cy C. ", "Journal Three"), Entry("4. Di D. ", "Journal Four")]}]);
+		CheckOneField("Four entries");
+		assert.deepEqual(Structure(),
+			["Text", "{" + instr + "|1. Ada A. Journal One#720,-720", "2. Bob B. Journal Two#720,-720", "3. Cy C. Journal Three#720,-720", "4. Di D. Journal Four}#720,-720"],
+			"Four entries: a paragraph each, with a hanging indent, the field from the first to the last");
+		
+		PluginsApi.pluginMethod_UpdateAddinFields([{"FieldId" : fieldId, "Paragraphs" : [Entry("1. Ada A. ", "Journal One"), Entry("2. Bob B. ", "Journal Two")]}]);
+		CheckOneField("Two entries");
+		assert.deepEqual(Structure(),
+			["Text", "{" + instr + "|1. Ada A. Journal One#720,-720", "2. Bob B. Journal Two}#720,-720"],
+			"Two entries: a refresh with fewer entries leaves no empty paragraph behind");
+		
+		PluginsApi.pluginMethod_UpdateAddinFields([{"FieldId" : fieldId, "Value" : instruction, "Paragraphs" : [Entry("1. Ada A. ", "Journal One"), Entry("2. Bob B. ", "Journal Two"), Entry("3. Cy C. ", "Journal Three")]}]);
+		CheckOneField("Three entries");
+		assert.deepEqual(Structure(),
+			["Text", "{" + instr + "|1. Ada A. Journal One#720,-720", "2. Bob B. Journal Two#720,-720", "3. Cy C. Journal Three}#720,-720"],
+			"Three entries: a refresh over a result of several paragraphs");
+		
+		PluginsApi.pluginMethod_UpdateAddinFields([{"FieldId" : fieldId, "Paragraphs" : [{"Runs" : [{"Text" : "Ada, A. (2020). "}, {"Text" : "Journal One", "Italic" : true}], "IndLeft" : 720, "IndFirstLine" : -720}]}]);
+		CheckOneField("One entry");
+		assert.deepEqual(Structure(),
+			["Text", "{" + instr + "|Ada, A. (2020). Journal One}#720,-720"],
+			"One entry: a style change from several paragraphs back to one");
+		
+		let italic = null;
+		logicDocument.GetElement(1).CheckRunContent(function(run)
+		{
+			if (-1 !== run.GetText().indexOf("Journal One"))
+				italic = run.Get_CompiledPr(false).Italic;
+		});
+		assert.strictEqual(italic, true, "One entry: the journal stays italic");
+		
+		// The field is still the same one, and its result reads as its text.
+		PluginsApi.pluginMethod_UpdateAddinFields([{"FieldId" : fieldId, "Paragraphs" : [Entry("1. Ada A. ", "Journal One"), Entry("2. Bob B. ", "Journal Two")]}]);
+		CheckOneField("Two entries again");
+		assert.deepEqual(PluginsApi.pluginMethod_GetAllAddinFields().map(function(f) { return f.FieldId; }), [fieldId], "Two entries again: the same field");
+		
+		// Undo walks back through every change and leaves the field whole.
+		logicDocument.Document_Undo();
+		CheckOneField("Undo");
+		assert.deepEqual(Structure(),
+			["Text", "{" + instr + "|Ada, A. (2020). Journal One}#720,-720"],
+			"Undo: the one-entry result is back");
+	});
+	
 	QUnit.test("Test addin fields in header/footer", function (assert)
 	{
 		AscTest.ClearDocument();
