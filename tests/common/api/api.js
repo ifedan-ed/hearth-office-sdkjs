@@ -27,6 +27,66 @@ $(function () {
 
 	QUnit.module("Test api for the all editors");
 
+	// Complete an automatic send separately from the next timer tick.
+	// An explicit Save must write the file at the host, even if it arrived
+	// while the editor was waiting for that acknowledgement.
+	QUnit.test("An explicit Save waits for the pending automatic send", function (assert)
+	{
+		const editor = new AscCommon.baseEditorsApi({});
+		editor.isDocumentLoadComplete = true;
+		editor.DocInfo = {get_SupportsOnSaveDocument: function() { return false; }};
+		editor.autoSaveGap = 0;
+		editor.asc_setIsForceSaveOnUserSave(true);
+		let writes = 0, batches = 0, busy = false, changed = false;
+		editor._saveCheck = function() { return !busy; };
+		editor._haveChanges = function() { return changed; };
+		editor.forceSave = function() { ++writes; return true; };
+		editor.CoAuthoringApi.askSaveChanges = function() { ++batches; };
+
+		editor.canSave = false;
+		editor.asc_Save();
+		editor.asc_Save(false);
+		editor._autoSave();
+		assert.strictEqual(writes, 0, "No host save while the change is in flight");
+
+		editor.canSave = true;
+		busy = true;
+		editor._autoSave();
+		assert.strictEqual(writes, 0, "An unrelated long action still blocks Save");
+		busy = false;
+		editor._autoSave();
+		editor._autoSave();
+		assert.strictEqual(writes, 1, "Overlapping requests become one user Save");
+
+		editor.canSave = false;
+		editor.asc_Save(true);
+		editor.canSave = true;
+		editor._autoSave();
+		assert.strictEqual(writes, 1, "Automatic sends alone never request a host save");
+
+		editor.canSave = false;
+		editor.asc_Save();
+		editor.canSave = true;
+		editor.asc_Save();
+		editor._autoSave();
+		assert.strictEqual(writes, 2, "A new press before the next tick handles the pending request");
+
+		editor.canSave = false;
+		editor.asc_Save();
+		editor.DocInfo = {get_SupportsOnSaveDocument: function() { return false; }};
+		editor.canSave = true;
+		editor._autoSave();
+		assert.strictEqual(writes, 2, "A different document never receives the request");
+
+		editor.canSave = false;
+		changed = true;
+		editor.asc_Save(false);
+		editor.canSave = true;
+		editor._autoSave();
+		assert.strictEqual(batches, 1, "Later edits are sent before the host file is written");
+		assert.strictEqual(writes, 2, "The old snapshot was not written");
+		assert.strictEqual(editor.IsUserSave, true, "The new send will request a host file on completion");
+	});
 
 	QUnit.test("Test asc_getUrlType", function (assert)
 	{

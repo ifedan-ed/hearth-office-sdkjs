@@ -25,7 +25,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out this SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: sdkjs
+          persist-credentials: false
+
+      - name: Read the forms revision pinned by Hearth Office
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ github.repository_owner }}/hearth-office
+          ref: hearth
+          path: office
+          persist-credentials: false
+          sparse-checkout: .gitmodules
+          sparse-checkout-cone-mode: false
+
+      - name: Select the forms add-on
+        id: forms
+        run: echo "revision=$(git -C office rev-parse HEAD:sdkjs-forms)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the forms add-on
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ github.repository_owner }}/hearth-office-sdkjs-forms
+          ref: ${{ steps.forms.outputs.revision }}
+          path: sdkjs-forms
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdkjs/tests/npm-shrinkwrap.json
+            sdkjs/build/npm-shrinkwrap.json
+
+      - name: Build the development SDK
+        working-directory: sdkjs
+        env:
+          SDK_ADDONS: ../../sdkjs-forms
+        run: |
+          npm ci --prefix tests
+          npm ci --prefix build
+          npm run --prefix build develop
+
+      - name: Check the common API in all four editors
+        working-directory: sdkjs
+        run: |
+          set -euo pipefail
+          for suite in api api-cell api-slide api-visio; do
+            node tests/node_modules/node-qunit-puppeteer/cli.js "tests/common/api/$suite.html" 30000 "--no-sandbox"
+          done
+
   build:
+    needs: api
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
