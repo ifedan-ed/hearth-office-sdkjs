@@ -38,6 +38,7 @@ $(function () {
 		editor.autoSaveGap = 0;
 		editor.asc_setIsForceSaveOnUserSave(true);
 		let writes = 0, batches = 0, busy = false, changed = false;
+		editor.isLiveViewer = function() { return false; };
 		editor._saveCheck = function() { return !busy; };
 		editor._haveChanges = function() { return changed; };
 		editor.forceSave = function() { ++writes; return true; };
