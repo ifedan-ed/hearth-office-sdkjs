@@ -159,6 +159,7 @@
 		this.canSave    = true;        // Флаг нужен чтобы не происходило сохранение пока не завершится предыдущее сохранение
 		this.IsUserSave = false;    // Флаг, контролирующий сохранение было сделано пользователем или нет (по умолчанию - нет)
 		this.isForceSaveOnUserSave = false;
+		this.pendingUserSave = null;
         this.forceSaveButtonTimeout = null;
         this.forceSaveButtonContinue = false;
         this.forceSaveTimeoutTimeout = null;
@@ -1696,6 +1697,17 @@
 	baseEditorsApi.prototype._onSaveCallbackInner = function () {
 	};
 	baseEditorsApi.prototype._autoSave = function () {
+		// Use the editor's existing tick once the previous send completes.
+		// Re-enter Save so edits made since that batch go to the host too.
+		if (this.pendingUserSave) {
+			if (this.pendingUserSave !== this.DocInfo || !this.isDocumentLoadComplete ||
+				!this.isForceSaveOnUserSave || this.getViewMode() || !this.canSendChanges()) {
+				this.pendingUserSave = null;
+			} else if (this.canSave) {
+				this.asc_Save(false);
+				return;
+			}
+		}
 		if (this.canSave && (!this.isViewMode || this.isLiveViewer()) && (this.canUnlockDocument || 0 !== this.autoSaveGap)) {
 			if (this.canUnlockDocument) {
 				this.lastSaveTime = new Date();
@@ -3116,8 +3128,17 @@
 	baseEditorsApi.prototype.asc_Save = function (isAutoSave, isIdle) {
 		var t = this;
 		var res = false;
+		// If another send owns the save lock, keep a single explicit Save
+		// for this document. The in-flight batch may omit more recent edits.
+		if (!isAutoSave && !this.canSave && this.isForceSaveOnUserSave &&
+			this.isDocumentLoadComplete && !this.getViewMode() && this.canSendChanges() && this._saveCheck()) {
+			this.pendingUserSave = this.DocInfo;
+		}
 		if (this.canSave && this._saveCheck() && this.canSendChanges()) {
 			this.IsUserSave = !isAutoSave;
+			if (this.IsUserSave) {
+				this.pendingUserSave = null;
+			}
 
 			if (this.asc_isDocumentCanSave()
 				|| this._haveChanges()

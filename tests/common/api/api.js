@@ -78,6 +78,26 @@ $(function () {
 		editor._autoSave();
 		assert.strictEqual(writes, 2, "A different document never receives the request");
 
+		// A later permission change cancels a held request. Restoring
+		// permission must never replay it without a fresh press.
+		editor.canSave = false;
+		editor.asc_Save();
+		editor.asc_setCanSendChanges(false);
+		editor.canSave = true;
+		editor._autoSave();
+		editor.asc_setCanSendChanges(true);
+		editor._autoSave();
+		assert.strictEqual(writes, 2, "A revoked request cannot be replayed");
+
+		editor.canSave = false;
+		editor.asc_Save();
+		editor.isViewMode = true;
+		editor.canSave = true;
+		editor._autoSave();
+		editor.isViewMode = false;
+		editor._autoSave();
+		assert.strictEqual(writes, 2, "View mode cancels the outstanding request");
+
 		editor.canSave = false;
 		changed = true;
 		editor.asc_Save(false);
