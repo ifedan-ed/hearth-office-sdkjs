@@ -9807,44 +9807,14 @@ background-repeat: no-repeat;\
 			});
 		}
 	};
+	// the rows of a list with something in them: a blank row is nobody
 	function trimMailMergeList(aList) {
-		// Handle empty or invalid lists
-		if (!aList || !aList.length || aList.length <= 0)
-			aList = [[]];
-
-		const isEmptyRow = function(row) {
-			if (!row || row.length === 0) {
-				return true;
-			}
-			for (let i = 0; i < row.length; i++) {
-				if (row[i] !== "") {
-					return false;
-				}
-			}
-			return true;
-		};
-
-		// Find first non-empty row index (from start)
-		let startIndex = 0;
-		while (startIndex < aList.length && isEmptyRow(aList[startIndex])) {
-			startIndex++;
-		}
-
-		if (startIndex >= aList.length) {
-			aList = [[]];
-		} else {
-			// Find last non-empty row index (from end)
-			let endIndex = aList.length - 1;
-			while (endIndex > startIndex && isEmptyRow(aList[endIndex])) {
-				endIndex--;
-			}
-			
-			// Only create new array if we're actually trimming
-			if (startIndex > 0 || endIndex < aList.length - 1) {
-				aList = aList.slice(startIndex, endIndex + 1);
-			}
-		}
-		return aList;
+		const aRows = (aList || []).filter(function(row) {
+			return row && row.some(function(value) {
+				return null != value && "" !== String(value).trim();
+			});
+		});
+		return aRows.length ? aRows : [[]];
 	}
 	/**
 	 * Starts mail merge using a provided list.

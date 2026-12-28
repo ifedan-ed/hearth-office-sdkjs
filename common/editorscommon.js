@@ -987,6 +987,14 @@
 			editor.CoAuthoringApi.openDocument(rdata);
 			return;
 		}
+		// The result comes over the connection, and the server drops it when it
+		// is down: wait until this editor is connected again.
+		let state = editor.CoAuthoringApi.get_state();
+		if (AscCommon.ConnectionState.Reconnect === state || AscCommon.ConnectionState.WaitAuth === state)
+		{
+			setTimeout(function() { sendCommand(editor, fCallback, rdata, dataContainer); }, 200);
+			return;
+		}
 		rdata["userconnectionid"] = editor.CoAuthoringApi.getUserConnectionId();
 		let url = sDownloadServiceLocalUrl + '/' + rdata["id"];
 		url += '?cmd=' + encodeURIComponent(JSON.stringify(rdata));
