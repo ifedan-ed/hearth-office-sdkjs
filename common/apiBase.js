@@ -5133,6 +5133,14 @@
 	baseEditorsApi.prototype.asc_EditSelectAll = function()
 	{
 	};
+	/**
+	 * Is there typed text that waits for its font, and so is not in the document yet
+	 * @returns {boolean}
+	 */
+	baseEditorsApi.prototype.isTextWaiting = function()
+	{
+		return !!(AscCommon.g_inputContext && AscCommon.g_inputContext.isTextWaiting);
+	};
 	baseEditorsApi.prototype.asc_enterText = function(value)
 	{
 	};

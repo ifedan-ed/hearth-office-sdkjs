@@ -1687,7 +1687,7 @@ var editor;
   };
 
   spreadsheet_api.prototype.asc_isDocumentModified = function() {
-    if (!this.canSave || this.asc_getCellEditMode() || this.isOpenedFrameEditor) {
+    if (!this.canSave || this.asc_getCellEditMode() || this.isOpenedFrameEditor || this.isTextWaiting()) {
       // Пока идет сохранение или редактирование ячейки, мы не закрываем документ
       return true;
     } else if (History && History.Have_Changes) {
@@ -1799,8 +1799,10 @@ var editor;
     this.sync_EndAction(undefined === blockType ? c_oAscAsyncActionType.BlockInteraction : blockType, c_oAscAsyncAction.LoadDocumentFonts);
 
     if (this.asyncMethodCallback !== undefined) {
-      this.asyncMethodCallback();
+      // cleared first: it can ask for another font
+      let callback = this.asyncMethodCallback;
       this.asyncMethodCallback = undefined;
+      callback.call(this);
     } else {
       // Шрифты загрузились, возможно стоит подождать совместное редактирование
       this.FontLoadWaitComplete = true;

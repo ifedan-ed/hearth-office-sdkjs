@@ -110,6 +110,9 @@
 		// не обрабатывать keyPress после keyDown
 		this.IsDisableKeyPress = false;
 
+		// typed text that is not in the document yet: its font is being fetched (checkTextInput)
+		this.isTextWaiting = false;
+
 		this.nativeFocusElement = null;
 		this.nativeFocusElementNoRemoveOnElementFocus = false;
 		this.InterfaceEnableKeyEvents = true;
@@ -598,8 +601,10 @@
 		}
 		else
 		{
+			this.isTextWaiting = true;
 			AscFonts.FontPickerByCharacter.loadFonts(this, function ()
 			{
+				this.isTextWaiting = false;
 				this.onInput({
 					type : this.IsComposition ? "compositionupdate" : "input",
 					preventDefault : function() {},

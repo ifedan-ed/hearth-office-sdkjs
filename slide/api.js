@@ -960,7 +960,7 @@
 
 	asc_docs_api.prototype.isDocumentModified = function()
 	{
-		if (!this.canSave || this.isOpenedFrameEditor)
+		if (!this.canSave || this.isOpenedFrameEditor || this.isTextWaiting())
 		{
 			// Пока идет сохранение, мы не закрываем документ
 			return true;
@@ -5660,8 +5660,10 @@ background-repeat: no-repeat;\
 
         if (undefined !== this.asyncMethodCallback)
         {
-            this.asyncMethodCallback();
+            // cleared first: it can ask for another font
+            let callback = this.asyncMethodCallback;
             this.asyncMethodCallback = undefined;
+            callback.call(this);
             return;
         }
 

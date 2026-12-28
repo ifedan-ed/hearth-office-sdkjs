@@ -260,11 +260,12 @@
 			var _editor = window["Asc"]["editor"] ? window["Asc"]["editor"] : window.editor;
 			_editor.asyncMethodCallback = function() {
 
+				// cleared first: the callback can ask for another font
 				var _t = AscFonts.FontPickerByCharacter.CallbackObj;
-				_t._callback.call(_t._this);
-
+				var _callback = _t._callback, _this = _t._this;
 				_t._this = null;
 				_t._callback = null;
+				_callback.call(_this);
 
 			};
 
@@ -317,11 +318,12 @@
 			var _editor = window["Asc"]["editor"] ? window["Asc"]["editor"] : window.editor;
 			_editor.asyncMethodCallback = function() {
 
+				// cleared first: the callback can ask for another font
 				var _t = AscFonts.FontPickerByCharacter.CallbackObj;
-				_t._callback.call(_t._this);
-
+				var _callback = _t._callback, _this = _t._this;
 				_t._this = null;
 				_t._callback = null;
+				_callback.call(_this);
 
 			};
 
