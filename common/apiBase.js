@@ -185,6 +185,8 @@
 		this.tmpFocus = null;
 
 		this.fCurCallback = null;
+		// ends the action of a copy being saved at the host (_downloadAsUsingServer)
+		this.endSaveCopy = null;
 
 		this.pluginsManager = null;
 
@@ -1929,6 +1931,7 @@
 		};
 		this.CoAuthoringApi.onServerVersion = function (buildVersion, buildNumber) {
 			t.sync_EndAction(Asc.c_oAscAsyncActionType.Information, Asc.c_oAscAsyncAction.Disconnect, Asc.c_oAscRestrictionType.View);
+			t.endSaveCopy && t.endSaveCopy();
 
 			t.sendEvent('asc_onServerVersion', buildVersion, buildNumber);
 		};
@@ -2612,6 +2615,15 @@
 	baseEditorsApi.prototype._downloadAsUsingServer                        = function (actionType, options, oAdditionalData, dataContainer, downloadType)
 	{
 		var t = this;
+		var endAction = function()
+		{
+			if (actionType)
+			{
+				var endedType = actionType;
+				actionType = null;
+				t.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, endedType);
+			}
+		};
 		this.fCurCallback = null;
 		if (!options.callback)
 		{
@@ -2641,11 +2653,12 @@
 					t.endInsertDocumentUrls();
 					t.sendEvent('asc_onError', options.errorDirect || error, c_oAscError.Level.NoCritical);
 				}
-				if (actionType)
-				{
-					t.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, actionType);
-				}
+				endAction();
 			};
+			// The server saves a copy at the host by itself. Its answer is lost when
+			// the connection drops meanwhile, so the action ends on reconnecting too;
+			// an error that still comes is shown.
+			this.endSaveCopy = options.wopiSaveAsPath ? endAction : null;
 		}
 		AscCommon.saveWithParts(function(fCallback1, oAdditionalData1, dataContainer1) {
 			AscCommon.sendCommand(t, fCallback1, oAdditionalData1, dataContainer1);
