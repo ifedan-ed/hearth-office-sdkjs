@@ -2931,7 +2931,9 @@ background-repeat: no-repeat;\
 			oLogicDocument.OpenOleEditor();
 		}
 	};
-	asc_docs_api.prototype.asc_DownloadAsMailMerge         = function(typeFile, StartIndex, EndIndex, bIsDownload)
+	// wopiSaveAsPath: the name a WOPI host saves the result under, beside the
+	// document (PutRelativeFile, sent by the server as for "Save copy as")
+	asc_docs_api.prototype.asc_DownloadAsMailMerge         = function(typeFile, StartIndex, EndIndex, bIsDownload, wopiSaveAsPath)
 	{
 		if (this.isLongAction()) {
 			return false;
@@ -2946,6 +2948,9 @@ background-repeat: no-repeat;\
 			if (bIsDownload) {
 				actionType = Asc.c_oAscAsyncAction.DownloadMerge;
 				options.isDownloadEvent = false;
+			} else if (wopiSaveAsPath) {
+				options.isSaveAs = true;
+				options.wopiSaveAsPath = wopiSaveAsPath;
 			}
 			this.downloadAs(actionType, options);
 		}
