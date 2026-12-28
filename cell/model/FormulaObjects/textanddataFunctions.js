@@ -3408,7 +3408,7 @@ function (window, undefined) {
 				return new cError(cErrorType.wrong_value_type);
 			}
 
-			var res = String.fromCharCode(num);
+			var res = String.fromCodePoint(num);
 			if ("" === res) {
 				return new cError(cErrorType.wrong_value_type);
 			}
