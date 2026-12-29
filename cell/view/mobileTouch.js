@@ -556,6 +556,13 @@ function (window, undefined)
 		this.Api.asc_registerCallback('asc_onEditCell', function(_state) {
 			_that.CellEditorType = _state;
 		});
+
+		// Hearth: after the tap that opened a cell Safari sends a mouse press of its
+		// own, which would take the focus, and the keyboard with it, from the input
+		this.Api.controller.element.addEventListener("mousedown", function(e) {
+			if (_that.isCellOpenedByTap)
+				e.preventDefault();
+		});
 	};
 
 	CMobileTouchManager.prototype.MoveCursorToPoint = function()
@@ -598,6 +605,8 @@ function (window, undefined)
 
 		let touchesCount = e.touches ? e.touches.length : this.getPointerCount();
 		let isLockedTouch = false;
+		this.isCellOpenedByTap = false;
+		this.TapPoint = (1 === touchesCount) ? { X : _e.pageX, Y : _e.pageY } : null;
 
 		if (touchesCount > 1)
 		{
@@ -879,6 +888,51 @@ function (window, undefined)
 				break;
 		}
 	};
+	// Hearth: two quick taps on one cell open it for typing, as a mouse's double
+	// click does: Safari on an iPhone sends no dblclick to a page in a frame,
+	// where the editor is. e is the touch that has just ended. The second tap
+	// often counts as one on the chosen cell's edge (SelectTrack or Select), so
+	// this does not go by the mode.
+	CMobileTouchManager.prototype.checkDoubleTap = function(e)
+	{
+		let last = this.LastTap;
+		this.LastTap = null;
+
+		// the other browsers send a dblclick (EventsController)
+		if (!AscBrowser.isSafariMobile || !this.TapPoint)
+			return false;
+
+		let time = new Date().getTime();
+		if (time - this.TimeDown > 500 || Math.abs(e.pageX - this.TapPoint.X) > 10 || Math.abs(e.pageY - this.TapPoint.Y) > 10)
+			return false;
+
+		let types = AscCommonExcel.c_oTargetType;
+		let target = this.Api.controller.targetInfo && this.Api.controller.targetInfo.target;
+		if (target !== types.Cells && target !== types.MoveRange && target !== types.FillHandle)
+			return false;
+
+		let ws = this.delegate.WB.getWorksheet();
+		let range = ws.model.getSelection().getLast();
+		let merged = ws.model.getMergedByCell(range.r1, range.c1);
+		if (this.CellEditorType !== Asc.c_oAscCellEditorState.editEnd || ws.getSelectionDialogMode() ||
+			ws.objectRender.selectedGraphicObjectsExists() || !(range.isOneCell() || (merged && merged.isEqual(range))))
+			return false;
+
+		// is the tap in the chosen cell, and not beside it on its edge
+		this.CheckSelectRects();
+		if (null == this.RectSelect1 || null == this.RectSelect2)
+			return false;
+		let pos1 = this.delegate.ConvertCoordsToCursor(this.RectSelect1.x, this.RectSelect1.y, this.PageSelect1);
+		let pos4 = this.delegate.ConvertCoordsToCursor(this.RectSelect2.x + this.RectSelect2.w, this.RectSelect2.y + this.RectSelect2.h, this.PageSelect2);
+		if (global_mouseEvent.X < pos1.X || global_mouseEvent.X > pos4.X || global_mouseEvent.Y < pos1.Y || global_mouseEvent.Y > pos4.Y)
+			return false;
+
+		if (last && time - last.time < 500 && last.range.isEqual(range))
+			return true;
+
+		this.LastTap = { time : time, range : range.clone() };
+		return false;
+	};
 	CMobileTouchManager.prototype.onTouchEnd   = function(e)
 	{
 		this.IsTouching = false;
@@ -988,6 +1042,13 @@ function (window, undefined)
 				break;
 		}
 
+		var isDoubleTap = this.checkDoubleTap(_e);
+		if (isDoubleTap)
+		{
+			this.isCellOpenedByTap = true;
+			isPreventDefault = false;
+		}
+
 		this.checkPointerMultiTouchRemove(e);
 
 		if (true)
@@ -1019,7 +1080,13 @@ function (window, undefined)
         if (AscCommon.g_inputContext.isHardCheckKeyboard)
             isPreventDefault ? AscCommon.g_inputContext.preventVirtualKeyboard_Hard() : AscCommon.g_inputContext.enableVirtualKeyboard_Hard();
 
-		if (true !== this.iScroll.isAnimating && (this.CellEditorType != Asc.c_oAscCellEditorState.editFormula))
+		if (isDoubleTap)
+		{
+			let enterOptions = new AscCommonExcel.CEditorEnterOptions();
+			enterOptions.focus = true;
+			this.Api.controller.handlers.trigger("editCell", enterOptions);
+		}
+		else if (true !== this.iScroll.isAnimating && (this.CellEditorType != Asc.c_oAscCellEditorState.editFormula))
 			this.CheckContextMenuTouchEnd(isCheckContextMenuMode, isCheckContextMenuSelect, isCheckContextMenuCursor);
 
 		if (!isPreventDefault && this.Api.isMobileVersion && !this.Api.isUseOldMobileVersion())
