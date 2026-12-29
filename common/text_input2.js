@@ -112,6 +112,11 @@
 
 		// typed text that is not in the document yet: its font is being fetched (checkTextInput)
 		this.isTextWaiting = false;
+		// Hearth: what is typed meanwhile, in order (keepInput), the input's text
+		// as the event being put in had it, and a clear() asked for meanwhile
+		this.keptInput = [];
+		this.keptText = null;
+		this.isClearKept = false;
 
 		this.nativeFocusElement = null;
 		this.nativeFocusElementNoRemoveOnElementFocus = false;
@@ -173,11 +178,66 @@
 		return this.IsComposition;
 	};
 
+	// Hearth: the editor is blocked while a font is fetched for what was just
+	// typed. Keys and text that come in that time are kept, and put in after it.
+	CTextInputPrototype.isKeepInput = function()
+	{
+		return this.isTextWaiting && this.Api.isLongAction();
+	};
+	CTextInputPrototype.keepInput = function(handler, e)
+	{
+		this.keptInput.push({ handler : handler, e : e, text : this.getAreaValue() });
+	};
+	// a key whose text the browser puts into the input by itself
+	CTextInputPrototype.isTextKey = function(e)
+	{
+		if ((e.ctrlKey || e.metaKey) && !AscCommon.getAltGr(e))
+			return false;
+		return e.keyCode === 229 || e.key === "Dead" || e.key === "Unidentified" || (!!e.key && e.key.length === 1);
+	};
+	CTextInputPrototype.waitForFont = function(handler, e)
+	{
+		let text = this.getInputValue();
+		this.isTextWaiting = true;
+		AscFonts.FontPickerByCharacter.loadFonts(this, function()
+		{
+			this.isTextWaiting = false;
+			this.keptInput.unshift({ handler : handler, e : e, text : text });
+			this.putKeptInput();
+		});
+	};
+	CTextInputPrototype.putKeptInput = function()
+	{
+		try
+		{
+			// one of them can need another font: the rest waits for it too
+			while (this.keptInput.length > 0 && !this.isTextWaiting)
+			{
+				let kept = this.keptInput.shift();
+				this.keptText = kept.text;
+				kept.handler.call(this, kept.e);
+			}
+		}
+		finally
+		{
+			this.keptText = null;
+		}
+
+		if (this.isClearKept && !this.isTextWaiting && !this.IsComposition)
+			this.clear(true);
+	};
+
 	// input
 	CTextInputPrototype.onKeyDown = function(e)
 	{
 		if (this.Api.isLongAction())
 		{
+			if (this.isKeepInput())
+			{
+				this.keepInput(this.onKeyDown, e);
+				if (this.isTextKey(e))
+					return;
+			}
 			AscCommon.stopEvent(e);
 			return false;
 		}
@@ -243,15 +303,7 @@
 
 		if (isAsync)
 		{
-			AscFonts.FontPickerByCharacter.loadFonts(this, function ()
-			{
-				this.onKeyDown(e);
-				this.onKeyUp(e);
-
-				this.setReadOnly(false);
-			});
-
-			this.setReadOnly(true);
+			this.waitForFont(this.onKeyDown, e);
 			AscCommon.stopEvent(e);
 			return false;
 		}
@@ -352,6 +404,10 @@
 	};
 	CTextInputPrototype.onKeyPress = function(e)
 	{
+		// its text goes into the input, see onInput
+		if (this.isKeepInput())
+			return;
+
 		if (this.Api.isLongAction() || !this.Api.asc_IsFocus() || this.Api.isViewMode)
 		{
 			AscCommon.stopEvent(e);
@@ -364,6 +420,8 @@
 	{
 		if (this.Api.isLongAction())
 		{
+			if (this.isKeepInput())
+				this.keepInput(this.onKeyUp, e);
 			AscCommon.stopEvent(e);
 			return false;
 		}
@@ -396,6 +454,8 @@
 	{
 		if (this.Api.isLongAction())
 		{
+			if (this.isKeepInput())
+				this.keepInput(this.onInput, e);
 			AscCommon.stopEvent(e);
 			return false;
 		}
@@ -405,7 +465,7 @@
 		let type = (e.type ? ("" + e.type) : "undefined");
 		type = type.toLowerCase()
 
-		let newValue = this.getAreaValue();
+		let newValue = this.getInputValue();
 		this.log("onInput: " + newValue);
 
 		if (-1 !== newValue.indexOf("&nbsp;"))
@@ -601,20 +661,12 @@
 		}
 		else
 		{
-			this.isTextWaiting = true;
-			AscFonts.FontPickerByCharacter.loadFonts(this, function ()
-			{
-				this.isTextWaiting = false;
-				this.onInput({
-					type : this.IsComposition ? "compositionupdate" : "input",
-					preventDefault : function() {},
-					stopPropagation : function() {}
-				});
-
-				//this.setReadOnly(false);
+			// "input" also goes on with a composition that is open
+			this.waitForFont(this.onInput, {
+				type : "input",
+				preventDefault : function() {},
+				stopPropagation : function() {}
 			});
-
-			//this.setReadOnly(true);
 		}
 		return isAsync;
 	};
@@ -850,9 +902,20 @@
 		this.log("clear");
 
 		this.TextBeforeComposition = "";
-		this.Text = "";
-
 		this.compositeEnd();
+
+		if (null !== this.keptText || this.isKeepInput())
+		{
+			// the input also holds text that is not put in yet: it stays, and
+			// only what was put in counts as done. putKeptInput clears at the end
+			if (null !== this.keptText)
+				this.Text = this.keptText;
+			this.isClearKept = true;
+			return;
+		}
+
+		this.Text = "";
+		this.isClearKept = false;
 		this.clearAreaValue();
 
 		if (isFromFocus !== true)
@@ -864,6 +927,11 @@
 	CTextInputPrototype.getAreaValue = function()
 	{
 		return (this.ElementType === InputTextElementType.TextArea) ? this.HtmlArea.value : this.HtmlArea.innerText;
+	};
+	// what onInput works on: the input's text, or as it was at a kept event
+	CTextInputPrototype.getInputValue = function()
+	{
+		return null !== this.keptText ? this.keptText : this.getAreaValue();
 	};
 	CTextInputPrototype.clearAreaValue = function()
 	{
