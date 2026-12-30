@@ -188,9 +188,53 @@
 	{
 		this.keptInput.push({ handler : handler, e : e, text : this.getAreaValue() });
 	};
-	// a key whose text the browser puts into the input by itself
+	// The callback puts in what the editor fetches a font for (a font chosen for a
+	// cell, a paste): what comes meanwhile is kept, and put in after it.
+	CTextInputPrototype.keepInputUntil = function(callback)
+	{
+		let _t = this;
+		let end = function()
+		{
+			_t.isTextWaiting = false;
+			_t.putKeptInput();
+		};
+		this.isTextWaiting = true;
+		return function()
+		{
+			callback.call(this);
+			if (_t.Api.checkLongActionCallback(end))
+				end();
+		};
+	};
+	// The browser gives a paste's data only while its event runs: a copy is kept.
+	CTextInputPrototype.keepPaste = function(e)
+	{
+		if (!this.isKeepInput() || e.target !== this.HtmlArea || !e.clipboardData)
+			return false;
+
+		let from = e.clipboardData, data = {}, items = [];
+		for (let i = 0; i < from.types.length; i++)
+			data[from.types[i]] = from.getData(from.types[i]);
+		for (let i = 0; i < from.items.length; i++)
+		{
+			let item = from.items[i];
+			let file = item.kind === "file" ? item.getAsFile() : null;
+			if (file)
+				items.push({ kind : "file", type : item.type, getAsFile : function() { return file; } });
+		}
+
+		this.keepInput(function(kept) { AscCommon.g_clipboardBase._private_onpaste(kept); }, {
+			clipboardData : { getData : function(type) { return data[type] || ""; }, items : items },
+			preventDefault : function() {}
+		});
+		AscCommon.stopEvent(e);
+		return true;
+	};
+	// a key whose text the browser puts into the input by itself, or the paste keys
 	CTextInputPrototype.isTextKey = function(e)
 	{
+		if (((e.ctrlKey || e.metaKey) && e.keyCode === 86) || (e.shiftKey && e.keyCode === 45))
+			return true;
 		if ((e.ctrlKey || e.metaKey) && !AscCommon.getAltGr(e))
 			return false;
 		return e.keyCode === 229 || e.key === "Dead" || e.key === "Unidentified" || (!!e.key && e.key.length === 1);

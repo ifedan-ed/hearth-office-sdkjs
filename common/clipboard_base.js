@@ -231,6 +231,9 @@
 		{
 			this._console_log("onpaste");
 
+			if (this.inputContext && this.inputContext.keepPaste(e))
+				return false;
+
 			if (!this.Api.asc_IsFocus(true))
 				return;
 
@@ -411,6 +414,10 @@
 		_private_onbeforepaste : function(e, isAttackEmulate)
 		{
 			this._console_log("onbeforepaste");
+
+			// the input takes the paste, and the keys after it (keepPaste)
+			if (this.inputContext && this.inputContext.isKeepInput())
+				return;
 			
 			//TODO условие добавил, чтобы не терялся фокус со строки формул при copy/paste. проверить!
 			if (!this.Api.asc_IsFocus(true))

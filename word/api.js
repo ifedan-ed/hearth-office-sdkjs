@@ -8560,6 +8560,8 @@ background-repeat: no-repeat;\
 			return;
 		}
 
+		if (AscCommon.g_inputContext)
+			this.pasteCallback = AscCommon.g_inputContext.keepInputUntil(callback);
 		this.incrementCounterLongAction();
 		this.isPasteFonts_Images = true;
 		this.FontLoader.LoadDocumentFonts2(_fonts);

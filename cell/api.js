@@ -1827,6 +1827,9 @@ var editor;
       arrLoadFonts.push(new AscFonts.CFont(i));
     AscFonts.FontPickerByCharacter.extendFonts(arrLoadFonts);
     this.FontLoader.LoadDocumentFonts2(arrLoadFonts);
+    // still there: the fonts are being fetched
+    if (this.asyncMethodCallback === callback && AscCommon.g_inputContext)
+      this.asyncMethodCallback = AscCommon.g_inputContext.keepInputUntil(callback);
   };
 
   spreadsheet_api.prototype.openDocument = function(file) {
@@ -6244,6 +6247,9 @@ var editor;
         t.wb.restoreFocus();
       }
     });
+    // what is typed while the font is fetched must not go to the font list's field
+    if (this.isTextWaiting() && !this.isMobileVersion && !this.wb.cellEditor.isTopLineActive)
+      this.asc_enableKeyEvents(true);
   };
 
   spreadsheet_api.prototype.asc_setCellFontSize = function(fontSize) {
