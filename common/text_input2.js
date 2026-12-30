@@ -598,7 +598,11 @@
 					break;
 				}
 			}
-			if (isClear)
+			// Safari on an iPhone drops the keys pressed just after its input is emptied:
+			// there it waits for a pause
+			if (isClear && AscCommon.AscBrowser.isSafariMobile)
+				this.onFocusInputText();
+			else if (isClear)
 				this.clear();
 		}
 	};
