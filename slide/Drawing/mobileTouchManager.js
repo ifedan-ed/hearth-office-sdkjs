@@ -401,6 +401,21 @@
 
 		if (this.TableTrackEnabled)
 			this.LoadMobileImages();
+
+		// Hearth: after a tap Safari on an iPhone sends a mouse press of its own. After
+		// a tap into text it would take the focus, and the keyboard with it, from the
+		// input (as in a sheet, cell/view/mobileTouch.js)
+		if (AscCommon.AscBrowser.isSafariMobile)
+		{
+			let _that = this;
+			window.addEventListener("pointerdown", function() {
+				_that.isLatePress = false;
+			}, true);
+			window.addEventListener("mousedown", function(e) {
+				if (_that.isLatePress)
+					e.preventDefault();
+			}, true);
+		}
 	};
 
 	CMobileTouchManager.prototype.onTouchStart = function(e)
@@ -1008,7 +1023,10 @@
 			this.CheckContextMenuTouchEnd(isCheckContextMenuMode, isCheckContextMenuSelect, isCheckContextMenuCursor, isCheckContextMenuTableRuler);
 
 		if (!isPreventDefault && this.Api.isMobileVersion && !this.Api.isUseOldMobileVersion())
+		{
 			this.showKeyboard();
+			this.isLatePress = this.Api.canEnterText();
+		}
 
 		return false;
 	};
