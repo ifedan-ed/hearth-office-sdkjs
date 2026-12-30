@@ -557,12 +557,23 @@ function (window, undefined)
 			_that.CellEditorType = _state;
 		});
 
-		// Hearth: after the tap that opened a cell Safari sends a mouse press of its
-		// own, which would take the focus, and the keyboard with it, from the input
-		this.Api.controller.element.addEventListener("mousedown", function(e) {
-			if (_that.isCellOpenedByTap)
+		// Hearth: after a tap the browser sends a mouse press of its own, to whatever
+		// lies there by then: the sheet, or the open cell's own editor. After the
+		// taps that open a cell, and after a tap in the open cell, it would take the
+		// focus, and the keyboard with it, from the input. The dblclick of the taps
+		// that opened a cell would open it once more.
+		window.addEventListener("pointerdown", function(e) {
+			let editor = _that.delegate.WB.cellEditor;
+			_that.isLatePress = "touch" === e.pointerType && !!editor && !!editor.canvasOuter && editor.canvasOuter.contains(e.target);
+		}, true);
+		window.addEventListener("mousedown", function(e) {
+			if (_that.isLatePress)
 				e.preventDefault();
-		});
+		}, true);
+		window.addEventListener("dblclick", function(e) {
+			if (_that.isLatePress)
+				e.stopPropagation();
+		}, true);
 	};
 
 	CMobileTouchManager.prototype.MoveCursorToPoint = function()
@@ -605,7 +616,6 @@ function (window, undefined)
 
 		let touchesCount = e.touches ? e.touches.length : this.getPointerCount();
 		let isLockedTouch = false;
-		this.isCellOpenedByTap = false;
 		this.TapPoint = (1 === touchesCount) ? { X : _e.pageX, Y : _e.pageY } : null;
 
 		if (touchesCount > 1)
@@ -898,8 +908,9 @@ function (window, undefined)
 		let last = this.LastTap;
 		this.LastTap = null;
 
-		// the other browsers send a dblclick (EventsController)
-		if (!AscBrowser.isSafariMobile || !this.TapPoint)
+		// a dblclick is enough elsewhere (EventsController). On Android it opens the
+		// cell too, but the press before it takes the focus away
+		if (!(AscBrowser.isSafariMobile || AscBrowser.isAndroid) || !this.TapPoint)
 			return false;
 
 		let time = new Date().getTime();
@@ -918,13 +929,12 @@ function (window, undefined)
 			ws.objectRender.selectedGraphicObjectsExists() || !(range.isOneCell() || (merged && merged.isEqual(range))))
 			return false;
 
-		// is the tap in the chosen cell, and not beside it on its edge
-		this.CheckSelectRects();
-		if (null == this.RectSelect1 || null == this.RectSelect2)
-			return false;
-		let pos1 = this.delegate.ConvertCoordsToCursor(this.RectSelect1.x, this.RectSelect1.y, this.PageSelect1);
-		let pos4 = this.delegate.ConvertCoordsToCursor(this.RectSelect2.x + this.RectSelect2.w, this.RectSelect2.y + this.RectSelect2.h, this.PageSelect2);
-		if (global_mouseEvent.X < pos1.X || global_mouseEvent.X > pos4.X || global_mouseEvent.Y < pos1.Y || global_mouseEvent.Y > pos4.Y)
+		// is the tap in the chosen cell, and not beside it on its edge. Asked as the
+		// mouse asks: the delegate's offset is old once the keyboard moved the page
+		let pos = this.Api.controller._getCoordinates(e);
+		let col = ws._findColUnderCursor(pos.x, true);
+		let row = ws._findRowUnderCursor(pos.y, true);
+		if (!col || !row || !range.contains(col.col, row.row))
 			return false;
 
 		if (last && time - last.time < 500 && last.range.isEqual(range))
@@ -1045,7 +1055,7 @@ function (window, undefined)
 		var isDoubleTap = this.checkDoubleTap(_e);
 		if (isDoubleTap)
 		{
-			this.isCellOpenedByTap = true;
+			this.isLatePress = true;
 			isPreventDefault = false;
 		}
 
