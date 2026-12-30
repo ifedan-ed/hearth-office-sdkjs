@@ -117,6 +117,8 @@
 		this.keptInput = [];
 		this.keptText = null;
 		this.isClearKept = false;
+		// Hearth: the last key, done in the document, changes the input too (isKeyInInput)
+		this.isKeyDone = false;
 
 		this.nativeFocusElement = null;
 		this.nativeFocusElementNoRemoveOnElementFocus = false;
@@ -239,6 +241,18 @@
 			return false;
 		return e.keyCode === 229 || e.key === "Dead" || e.key === "Unidentified" || (!!e.key && e.key.length === 1);
 	};
+	// Hearth: Safari on an iPhone drops the keys pressed just after a sheet's or a
+	// slide's input is emptied (a document has another input there). So Enter and
+	// Backspace do not empty it: the browser does them in it as well, and the keyboard
+	// goes on from the right text
+	CTextInputPrototype.isPhoneInput = function()
+	{
+		return AscCommon.AscBrowser.isSafariMobile && this.ElementType === InputTextElementType.TextArea && !this.IsComposition;
+	};
+	CTextInputPrototype.isKeyInInput = function(e)
+	{
+		return this.isPhoneInput() && (8 === e.keyCode || 13 === e.keyCode);
+	};
 	CTextInputPrototype.waitForFont = function(handler, e)
 	{
 		let text = this.getInputValue();
@@ -279,7 +293,7 @@
 			if (this.isKeepInput())
 			{
 				this.keepInput(this.onKeyDown, e);
-				if (this.isTextKey(e))
+				if (this.isTextKey(e) || this.isKeyInInput(e))
 					return;
 			}
 			AscCommon.stopEvent(e);
@@ -410,6 +424,10 @@
 			}
 		}
 
+		this.isKeyDone = this.isKeyInInput(e);
+		if (this.isKeyDone)
+			e.preventDefault = function() {};
+
 		let ret = undefined;
 		if (!isSpaceAsText)
 			ret = this.Api.onKeyDown(e);
@@ -431,7 +449,9 @@
 			case 36: 	// home
 			case 46:	// delete
 			{
-				if (!this.IsComposition || isSpecialClearInComposition)
+				if (this.isKeyDone || (9 === e.keyCode && this.isPhoneInput()))
+					this.onFocusInputText();
+				else if (!this.IsComposition || isSpecialClearInComposition)
 					this.clear();
 			}
 			default:
@@ -514,6 +534,15 @@
 
 		if (-1 !== newValue.indexOf("&nbsp;"))
 			newValue = newValue.split("&nbsp;").join(" ");
+
+		if (this.isKeyDone && /^insertLineBreak$|Backward$/.test(e.inputType))
+		{
+			// the document has it already
+			this.isKeyDone = false;
+			this.Text = newValue;
+			this.onFocusInputText();
+			return;
+		}
 
 		if (("compositionstart" === type) && this.IsComposition)
 		{
