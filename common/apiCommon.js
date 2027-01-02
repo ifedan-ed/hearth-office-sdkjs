@@ -6968,7 +6968,8 @@ function (window, undefined) {
 					};
 					oShape.spPr.setFill(AscFormat.builder_CreateBlipFill(this.imageBackgroundUrl, "stretch"));
 				}
-				if (AscFormat.isRealNumber(obj['stroke-width']) || Array.isArray(obj['stroke']) && obj['stroke'].length === 3) {
+				// Hearth: a width of 0 is no border, not a hairline
+				if (obj['stroke-width'] > 0 || Array.isArray(obj['stroke']) && obj['stroke'].length === 3) {
 					let oUnifill;
 					if (Array.isArray(obj['stroke']) && obj['stroke'].length === 3) {
 						oUnifill = AscFormat.CreateSolidFillRGB(obj['stroke'][0], obj['stroke'][1], obj['stroke'][2]);
@@ -7200,23 +7201,28 @@ function (window, undefined) {
 			}
 		};
 
+		// Hearth: the fonts the mark is written in, those for letters its own
+		// fonts lack (a name in Japanese) included. Also read by the loader of a
+		// document's fonts (GlobalLoaders.js).
+		this.getFonts = function () {
+			let fonts = [];
+			let pars = this.contentObjects['paragraphs'] || [];
+			for (let i = 0; i < pars.length; i++) {
+				let runs = pars[i]['runs'] || [];
+				for (let j = 0; j < runs.length; j++) {
+					if (undefined === runs[j]["font-family"]) runs[j]["font-family"] = "Arial";
+					fonts.push(new AscFonts.CFont(AscFonts.g_fontApplication.GetFontInfoName(runs[j]["font-family"])));
+					AscFonts.FontPickerByCharacter.getFontsByString(runs[j]["text"]);
+				}
+			}
+			AscFonts.FontPickerByCharacter.extendFonts(fonts);
+			return fonts;
+		};
+
 		this.checkOnReady = function () {
 			this.CheckParams();
 
-			let fonts = [];
-			let pars = this.contentObjects['paragraphs'] || [];
-			let i, j;
-			for (i = 0; i < pars.length; i++) {
-				let runs = pars[i]['runs'];
-				for (j = 0; j < runs.length; j++) {
-					if (undefined === runs[j]["font-family"]) runs[j]["font-family"] = "Arial";
-					fonts.push(runs[j]["font-family"]);
-				}
-			}
-
-			for (i = 0; i < fonts.length; i++) {
-				fonts[i] = new AscFonts.CFont(AscFonts.g_fontApplication.GetFontInfoName(fonts[i]));
-			}
+			let fonts = this.getFonts();
 
 			if ("string" === typeof this.contentObjects["fill"]) this.imageBackgroundUrl = this.contentObjects["fill"];
 

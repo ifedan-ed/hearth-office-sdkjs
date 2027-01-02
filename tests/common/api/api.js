@@ -109,6 +109,80 @@ $(function () {
 		assert.strictEqual(editor.IsUserSave, true, "The new send will request a host file on completion");
 	});
 
+	// The mark of a secure view: the host names it in the document's options.
+	// Its fonts belong to the document's own load, and the editor draws it as
+	// soon as the document is there, without a load that could meet another.
+	QUnit.test("The watermark the host names is drawn once the document is open", function (assert)
+	{
+		// no fonts here: the font loader and what it asks are stood in for
+		const kept = [];
+		const standIn = function(object, methods)
+		{
+			for (let name in methods)
+			{
+				kept.push([object, name, object[name]]);
+				object[name] = methods[name];
+			}
+		};
+		const loader = AscCommon.g_font_loader, none = function() {};
+		let names = [], texts = [], loads = 0, drawn = 0;
+		standIn(loader, {
+			Api : null,
+			fontInfos : [],
+			AddLoadFonts : function(name) { names.push(name); },
+			CheckFontsNeedLoading : function() { return false; },
+			CheckFontsNeedLoadingLoad : none,
+			_LoadFonts : none,
+			LoadDocumentFonts2 : function() { ++loads; }
+		});
+		standIn(AscFonts.FontPickerByCharacter, {
+			getFontsByString : function(text) { texts.push(text); },
+			extendFonts : function(fonts) { fonts.push(new AscFonts.CFont("Of the letters")); }
+		});
+		standIn(AscFonts.g_fontApplication, {GetFontInfoName : function(name) { return name; }});
+		standIn(window, {setInterval : none});
+
+		const open = function(options)
+		{
+			const editor = new AscCommon.baseEditorsApi({});
+			editor.asyncFontsDocumentStartLoaded = editor.sync_InitEditorFonts = function() {};
+			editor.IsNeedDefaultFonts = function() { return false; };
+			editor.sync_EndAction = function() {};
+			editor.User = {userName : "Ada"};
+			if (options)
+			{
+				editor.watermarkDraw = new AscCommon.CWatermarkOnDraw(options, editor);
+				editor.watermarkDraw.CheckParams();
+				const onReady = editor.watermarkDraw.onReady;
+				editor.watermarkDraw.onReady = function() { ++drawn; onReady.call(this); };
+			}
+			loader.Api = editor;
+			loader.LoadDocumentFonts([]);
+			editor.onDocumentContentReady();
+			return editor;
+		};
+
+		try
+		{
+			let editor = open({"paragraphs" : [{"runs" : [{"text" : "%user_name%"}, {"text" : "山田", "font-family" : "Courier New"}]}, {}]});
+			assert.deepEqual(names, ["Arial", "Courier New", "Of the letters"], "Its fonts come with the document's");
+			assert.deepEqual(texts.slice(0, 2), ["Ada", "山田"], "The letters looked up are those drawn");
+			assert.strictEqual(drawn, 1, "It is drawn");
+			assert.ok(editor.watermarkDraw.isFontsLoaded, "And stays drawn");
+			assert.strictEqual(loads, 0, "Without a load of its own");
+			assert.strictEqual(editor.asyncMethodCallback, undefined, "Another load's callback is left alone");
+
+			names = [];
+			editor = open(null);
+			assert.deepEqual(names, [], "No mark: no font is added");
+			assert.strictEqual(drawn, 1, "No mark: nothing is drawn");
+		}
+		finally
+		{
+			kept.forEach(function(item) { item[0][item[1]] = item[2]; });
+		}
+	});
+
 	QUnit.test("Test asc_getUrlType", function (assert)
 	{
 		const editor = new AscCommon.baseEditorsApi({});

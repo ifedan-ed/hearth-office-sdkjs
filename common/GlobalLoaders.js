@@ -149,6 +149,14 @@
                 this.AddLoadFonts("Times New Roman", 0x0F);
             }
 
+            // Hearth: the watermark's fonts come with the document's, so that it
+            // is drawn with the first page and needs no load of its own later
+            if (this.Api.watermarkDraw)
+            {
+                for (let font of this.Api.watermarkDraw.getFonts())
+                    this.AddLoadFonts(font.name, 0x0F);
+            }
+
             this.Api.asyncFontsDocumentStartLoaded();
 
             this.bIsLoadDocumentFirst = true;

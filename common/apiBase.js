@@ -1495,6 +1495,10 @@
 		if (!window['IS_NATIVE_EDITOR']) {
 			setInterval(function() {t._autoSave();}, 40);
 		}
+		// Hearth: the watermark the host named (asc_setDocInfo) was made and never
+		// drawn. Its fonts are in, loaded with the document's (GlobalLoaders.js).
+		if (this.watermarkDraw)
+			this.watermarkDraw.checkOnReady();
 		this.sync_EndAction(c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.Open);
 		this.sendEvent('asc_onDocumentContentReady');
 
