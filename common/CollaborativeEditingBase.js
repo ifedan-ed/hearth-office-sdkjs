@@ -376,6 +376,8 @@
             this.private_RestoreDocumentState(DocState);
             this.OnStart_Load_Objects(fEndCallBack);
             AscFonts.IsCheckSymbols = false;
+            if (this.GetEditorApi().isDocumentLoadComplete)
+                this.private_KeepInputUntil(function(){})();
             this.GetEditorApi().sendEvent("asc_onApplyChanges");
         }
 		else
@@ -385,6 +387,13 @@
 		}
 
 		AscCommon.CollaborativeEditing.CoHistory.InitTextRecover();
+    };
+    // Hearth: the editor takes no input while the fonts and pictures of the others'
+    // changes are fetched, or the server is asked for a lock (Enter). What is typed
+    // meanwhile is kept, and put in after it.
+    CCollaborativeEditingBase.prototype.private_KeepInputUntil = function(callback)
+    {
+        return AscCommon.g_inputContext ? AscCommon.g_inputContext.keepInputUntil(callback) : callback;
     };
     CCollaborativeEditingBase.prototype.Apply_OtherChanges = function()
     {

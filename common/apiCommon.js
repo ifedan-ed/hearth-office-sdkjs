@@ -6833,20 +6833,20 @@ function (window, undefined) {
 		this.Draw = function (context, dw_or_dx, dh_or_dy, dw, dh) {
 			if (!this.image || !this.isFontsLoaded) return;
 
-			let x = 0;
-			let y = 0;
-
 			if (undefined == dw) {
-				x = (dw_or_dx - this.width) >> 1;
-				y = (dh_or_dy - this.height) >> 1;
+				dw = dw_or_dx;
+				dh = dh_or_dy;
+				dw_or_dx = dh_or_dy = 0;
 			}
-			else {
-				x = (dw_or_dx + ((dw - this.width) / 2)) >> 0;
-				y = (dh_or_dy + ((dh - this.height) / 2)) >> 0;
-			}
+			// Hearth: a page smaller than the mark (a phone's view of a document) has it whole
+			let scale = Math.min(1, dw / this.width, dh / this.height);
+			let w = (this.width * scale) >> 0;
+			let h = (this.height * scale) >> 0;
+			let x = (dw_or_dx + ((dw - w) / 2)) >> 0;
+			let y = (dh_or_dy + ((dh - h) / 2)) >> 0;
 			let oldGlobalAlpha = context.globalAlpha;
 			context.globalAlpha = this.transparent;
-			context.drawImage(this.image, x, y);
+			context.drawImage(this.image, x, y, w, h);
 			context.globalAlpha = oldGlobalAlpha;
 		};
 

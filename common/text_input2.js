@@ -184,26 +184,30 @@
 	// typed. Keys and text that come in that time are kept, and put in after it.
 	CTextInputPrototype.isKeepInput = function()
 	{
-		return this.isTextWaiting && this.Api.isLongAction();
+		return this.isTextWaiting && (this.Api.isLongAction() || AscCommon.CollaborativeEditing.Get_GlobalLock());
 	};
 	CTextInputPrototype.keepInput = function(handler, e)
 	{
 		this.keptInput.push({ handler : handler, e : e, text : this.getAreaValue() });
 	};
 	// The callback puts in what the editor fetches a font for (a font chosen for a
-	// cell, a paste): what comes meanwhile is kept, and put in after it.
+	// cell, a paste, the text of another person), or asks the server for a lock:
+	// what comes meanwhile is kept, and put in after it.
 	CTextInputPrototype.keepInputUntil = function(callback)
 	{
 		let _t = this;
 		let end = function()
 		{
+			// a lock is still asked for: its answer ends the wait
+			if (AscCommon.CollaborativeEditing.Get_GlobalLock())
+				return;
 			_t.isTextWaiting = false;
 			_t.putKeptInput();
 		};
 		this.isTextWaiting = true;
 		return function()
 		{
-			callback.call(this);
+			callback.apply(this, arguments);
 			if (_t.Api.checkLongActionCallback(end))
 				end();
 		};
@@ -288,7 +292,7 @@
 	// input
 	CTextInputPrototype.onKeyDown = function(e)
 	{
-		if (this.Api.isLongAction())
+		if (this.Api.isLongAction() || this.isKeepInput())
 		{
 			if (this.isKeepInput())
 			{
@@ -482,7 +486,7 @@
 	};
 	CTextInputPrototype.onKeyUp = function(e)
 	{
-		if (this.Api.isLongAction())
+		if (this.Api.isLongAction() || this.isKeepInput())
 		{
 			if (this.isKeepInput())
 				this.keepInput(this.onKeyUp, e);
@@ -516,7 +520,7 @@
 
 	CTextInputPrototype.onInput = function(e)
 	{
-		if (this.Api.isLongAction())
+		if (this.Api.isLongAction() || this.isKeepInput())
 		{
 			if (this.isKeepInput())
 				this.keepInput(this.onInput, e);

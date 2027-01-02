@@ -183,6 +183,78 @@ $(function () {
 		}
 	});
 
+	QUnit.test("What is typed while the fonts of another's text are fetched, or a lock is asked for, is put in after it", function (assert)
+	{
+		const none = function() {}, before = Asc.editor, inputBefore = AscCommon.g_inputContext, othersBefore = AscCommon.CollaborativeEditing;
+		const open = function(isComplete)
+		{
+			const editor = new AscCommon.baseEditorsApi({});
+			editor.isDocumentLoadComplete = isComplete;
+			editor.WordControl = {m_oLogicDocument : {PauseRecalculate : none, EndPreview_MailMergeResult : none}};
+			editor.onKeyUp = function(e) { done.push(e.keyCode); };
+			Asc.editor = editor;
+
+			const input = AscCommon.g_inputContext = Object.create(AscCommon.CTextInput.prototype);
+			input.Api = editor;
+			input.keptInput = [];
+			input.keptText = null;
+			input.isTextWaiting = input.isClearKept = false;
+			input.getAreaValue = function() { return ""; };
+
+			const others = AscCommon.CollaborativeEditing = new AscCommon.CCollaborativeEditingBase();
+			others.GetEditorApi = function() { return editor; };
+			others.CoHistory = {InitTextRecover : none};
+			others.private_SaveDocumentState = others.private_RestoreDocumentState = none;
+			others.Apply_OtherChanges = function() { this.m_aChanges = []; };
+			others.Lock_NeedLock = others.OnStart_Load_Objects = none;
+			others.m_aChanges = [{}];
+			others.Apply_Changes();
+			return editor;
+		};
+		const key = function(code) { AscCommon.g_inputContext.onKeyUp({keyCode : code, preventDefault : none, stopPropagation : none}); };
+		const end = function(editor) { editor.sync_EndAction(Asc.c_oAscAsyncActionType.BlockInteraction, Asc.c_oAscAsyncAction.ApplyChanges); };
+		let done = [];
+
+		try
+		{
+			let editor = open(true);
+			key(65);
+			key(13);
+			assert.deepEqual(done, [], "Nothing is put in while they are fetched");
+			assert.ok(editor.isTextWaiting(), "The document counts as not saved");
+			end(editor);
+			assert.deepEqual(done, [65, 13], "Then all of it, in its order");
+			assert.notOk(editor.isTextWaiting(), "And nothing waits any longer");
+			key(66);
+			assert.deepEqual(done, [65, 13, 66], "Typing goes on");
+
+			// Enter asks the server for a lock, and nothing can be typed until it answers
+			done = [];
+			editor = open(true);
+			const others = AscCommon.CollaborativeEditing;
+			const answer = others.private_KeepInputUntil(function(result) { others.Set_GlobalLock(false); done.push(result); });
+			others.Set_GlobalLock(true);
+			key(67);
+			end(editor);
+			key(68);
+			assert.deepEqual(done, [], "A lock still asked for: it waits on");
+			answer("answered");
+			assert.deepEqual(done, ["answered", 67, 68], "Its answer comes first, then what was typed");
+
+			done = [];
+			editor = open(false);
+			key(65);
+			end(editor);
+			assert.deepEqual(done, [], "Keys pressed before the document is open are not for it");
+		}
+		finally
+		{
+			Asc.editor = before;
+			AscCommon.g_inputContext = inputBefore;
+			AscCommon.CollaborativeEditing = othersBefore;
+		}
+	});
+
 	QUnit.test("Test asc_getUrlType", function (assert)
 	{
 		const editor = new AscCommon.baseEditorsApi({});

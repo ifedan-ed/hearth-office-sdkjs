@@ -318,7 +318,7 @@ CWordCollaborativeEditing.prototype.OnEnd_CheckLock = function(isDontLockInFastM
 		if (aIds.length > 0)
 		{
 			// Отправляем запрос на сервер со списком Id
-			editor.CoAuthoringApi.askLock(aIds, this.OnCallback_AskLock);
+			editor.CoAuthoringApi.askLock(aIds, -1 === this.m_nUseType ? this.private_KeepInputUntil(this.OnCallback_AskLock) : this.OnCallback_AskLock);
 
 			// Ставим глобальный лок, только во время совместного редактирования
 			if (-1 === this.m_nUseType)
