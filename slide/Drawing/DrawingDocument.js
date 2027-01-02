@@ -6806,6 +6806,9 @@ function CSlideDrawer()
 				g.IsNoDrawingEmptyPlaceholderText = true;
 
 			this.m_oWordControl.m_oLogicDocument.DrawPage(slideNum, g);
+			// Hearth: the slide's own scale and place stay on the screen's canvas
+			// otherwise, and the watermark below is drawn outside it (phones)
+			outputCtx.setTransform(1, 0, 0, 1, 0, 0);
 		}
 
 		if (this.m_oWordControl.m_oApi.watermarkDraw &&
